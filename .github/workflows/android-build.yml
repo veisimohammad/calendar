@@ -3,6 +3,8 @@ name: Build Persian Calendar APK
 on:
   push:
     branches: [main, 'calendar-improvements-*']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
