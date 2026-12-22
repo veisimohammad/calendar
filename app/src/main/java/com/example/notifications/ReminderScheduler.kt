@@ -57,47 +57,70 @@ object ReminderScheduler {
     ): Long? {
         if (!event.reminderEnabled) return null
 
-        val recurrence = event.recurrenceType()
-        var candidateJalali = event.toJalaliDate()
-        var attempts = 0
-        val maxAttempts = when (recurrence) {
-            RecurrenceType.NONE -> 1
-            RecurrenceType.DAILY -> 3660
-            RecurrenceType.WEEKLY -> 520
-            RecurrenceType.MONTHLY -> 120
-            RecurrenceType.YEARLY -> 20
+        val offsetMillis = if (event.isAllDay) 0L else event.reminderMinutesBefore.coerceAtLeast(0).toLong() * 60_000L
+        val thresholdCalendar = Calendar.getInstance().apply { timeInMillis = nowMillis + offsetMillis }
+        val threshold = PersianCalendarMath.gregorianToJalali(
+            thresholdCalendar.get(Calendar.YEAR),
+            thresholdCalendar.get(Calendar.MONTH) + 1,
+            thresholdCalendar.get(Calendar.DAY_OF_MONTH)
+        )
+        var candidate = nextOccurrenceOnOrAfter(event, threshold) ?: return null
+        var trigger = triggerMillisForDate(event, candidate)
+        if (trigger <= nowMillis + 1_000L) {
+            candidate = nextOccurrenceAfter(event, candidate) ?: return null
+            trigger = triggerMillisForDate(event, candidate)
         }
-
-        while (attempts < maxAttempts) {
-            val trigger = triggerMillisForDate(event, candidateJalali)
-            if (trigger > nowMillis + 1_000L) {
-                return trigger
-            }
-            if (recurrence == RecurrenceType.NONE) return null
-
-            candidateJalali = when (recurrence) {
-                RecurrenceType.DAILY -> candidateJalali.plusDays(1)
-                RecurrenceType.WEEKLY -> candidateJalali.plusDays(7)
-                RecurrenceType.MONTHLY -> {
-                    val nextMonthBase = candidateJalali.plusMonths(1)
-                    JalaliDate(
-                        nextMonthBase.year,
-                        nextMonthBase.month,
-                        event.jalaliDay.coerceAtMost(nextMonthBase.monthLength())
-                    )
-                }
-                RecurrenceType.YEARLY -> {
-                    val nextYear = candidateJalali.year + 1
-                    val maxDay = PersianCalendarMath.jalaliMonthLength(nextYear, event.jalaliMonth)
-                    JalaliDate(nextYear, event.jalaliMonth, event.jalaliDay.coerceAtMost(maxDay))
-                }
-                RecurrenceType.NONE -> return null
-            }
-            attempts++
-        }
-        return null
+        return trigger.takeIf { it > nowMillis + 1_000L }
     }
 
+    /** Calculates the next recurrence directly, independent of the event's age. */
+    private fun nextOccurrenceOnOrAfter(event: PersonalEventEntity, fromDate: JalaliDate): JalaliDate? {
+        val base = event.toJalaliDate()
+        return when (event.recurrenceType()) {
+            RecurrenceType.NONE -> base.takeIf { it >= fromDate }
+            RecurrenceType.DAILY -> if (base >= fromDate) base else fromDate
+            RecurrenceType.WEEKLY -> {
+                if (base >= fromDate) base else {
+                    val diff = fromDate.toJulianDay() - base.toJulianDay()
+                    base.plusDays((diff + 6) / 7 * 7)
+                }
+            }
+            RecurrenceType.MONTHLY -> {
+                val monthDiff = ((fromDate.year - base.year) * 12 + fromDate.month - base.month).coerceAtLeast(0)
+                var month = base.plusMonths(monthDiff)
+                var candidate = JalaliDate(month.year, month.month, event.jalaliDay.coerceAtMost(month.monthLength()))
+                if (candidate < fromDate) {
+                    month = month.plusMonths(1)
+                    candidate = JalaliDate(month.year, month.month, event.jalaliDay.coerceAtMost(month.monthLength()))
+                }
+                candidate
+            }
+            RecurrenceType.YEARLY -> {
+                var year = maxOf(base.year, fromDate.year)
+                var candidate = JalaliDate(year, event.jalaliMonth, event.jalaliDay.coerceAtMost(PersianCalendarMath.jalaliMonthLength(year, event.jalaliMonth)))
+                if (candidate < fromDate) {
+                    year++
+                    candidate = JalaliDate(year, event.jalaliMonth, event.jalaliDay.coerceAtMost(PersianCalendarMath.jalaliMonthLength(year, event.jalaliMonth)))
+                }
+                candidate
+            }
+        }
+    }
+
+    private fun nextOccurrenceAfter(event: PersonalEventEntity, current: JalaliDate): JalaliDate? =
+        when (event.recurrenceType()) {
+            RecurrenceType.NONE -> null
+            RecurrenceType.DAILY -> current.plusDays(1)
+            RecurrenceType.WEEKLY -> current.plusDays(7)
+            RecurrenceType.MONTHLY -> {
+                val next = current.plusMonths(1)
+                JalaliDate(next.year, next.month, event.jalaliDay.coerceAtMost(next.monthLength()))
+            }
+            RecurrenceType.YEARLY -> {
+                val year = current.year + 1
+                JalaliDate(year, event.jalaliMonth, event.jalaliDay.coerceAtMost(PersianCalendarMath.jalaliMonthLength(year, event.jalaliMonth)))
+            }
+        }
     private fun triggerMillisForDate(event: PersonalEventEntity, date: JalaliDate): Long {
         val greg = date.toGregorian()
         val cal = Calendar.getInstance().apply {
@@ -109,7 +132,7 @@ object ReminderScheduler {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        val offsetMillis = if (event.isAllDay) 0L else event.reminderMinutesBefore * 60_000L
+        val offsetMillis = if (event.isAllDay) 0L else event.reminderMinutesBefore.coerceAtLeast(0).toLong() * 60_000L
         return cal.timeInMillis - offsetMillis
     }
 

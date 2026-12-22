@@ -126,7 +126,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _today.value = actualToday
                     PersianCalendarWidgetProvider.updateAllWidgets(app)
                 }
-                delay(1_000L)
+                delay(60_000L)
             }
         }
     }

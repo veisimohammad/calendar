@@ -34,6 +34,8 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -101,6 +103,7 @@ fun CalendarScreen(
 
     var showMonthYearPicker by remember { mutableStateOf(false) }
     var showGoToDateDialog by remember { mutableStateOf(false) }
+    var eventPendingDeletion by remember { mutableStateOf<PersonalEventEntity?>(null) }
 
     val selectedOccasions = remember(uiState.selectedDate, settings.hijriOffsetDays, settings.showHolidays, uiState.occasionsBundle) {
         getOccasionsForDate(uiState.selectedDate)
@@ -541,7 +544,7 @@ fun CalendarScreen(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             }
-                                            IconButton(onClick = { onDeleteEvent(ev) }) {
+                                            IconButton(onClick = { eventPendingDeletion = ev }) {
                                                 Icon(
                                                     imageVector = Icons.Outlined.Delete,
                                                     contentDescription = "حذف",
@@ -599,6 +602,20 @@ fun CalendarScreen(
         item { Spacer(modifier = Modifier.height(16.dp)) }
     }
 
+    eventPendingDeletion?.let { event ->
+        AlertDialog(
+            onDismissRequest = { eventPendingDeletion = null },
+            title = { Text("حذف رویداد") },
+            text = { Text("آیا از حذف «${event.title}» مطمئن هستید؟ این عمل قابل بازگشت نیست.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteEvent(event)
+                    eventPendingDeletion = null
+                }) { Text("حذف") }
+            },
+            dismissButton = { TextButton(onClick = { eventPendingDeletion = null }) { Text("انصراف") } }
+        )
+    }
     if (showMonthYearPicker) {
         MonthYearPickerDialog(
             initialYear = uiState.displayedYear,
