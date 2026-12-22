@@ -143,6 +143,59 @@ class PersianCalendarMathTest {
     }
 
     @Test
+    fun reminderNextTrigger_supportsAnnualEventsOlderThanTwentyYears() {
+        val now = java.util.Calendar.getInstance().apply {
+            clear()
+            set(2026, java.util.Calendar.DECEMBER, 22, 8, 0, 0)
+        }.timeInMillis
+        val event = PersonalEventEntity(
+            id = 81L,
+            title = "تولد قدیمی",
+            jalaliYear = 1380,
+            jalaliMonth = 10,
+            jalaliDay = 1,
+            startHour = 23,
+            startMinute = 59,
+            reminderEnabled = true,
+            reminderMinutesBefore = 15,
+            recurrence = RecurrenceType.YEARLY.key
+        )
+
+        val trigger = ReminderScheduler.computeNextTriggerMillis(event, now)
+        val expected = java.util.Calendar.getInstance().apply {
+            clear()
+            set(2026, java.util.Calendar.DECEMBER, 22, 23, 44, 0)
+        }.timeInMillis
+        assertEquals(expected, trigger)
+    }
+
+    @Test
+    fun reminderNextTrigger_supportsMonthlyEventsOlderThanTenYears() {
+        val now = java.util.Calendar.getInstance().apply {
+            clear()
+            set(2026, java.util.Calendar.DECEMBER, 22, 8, 0, 0)
+        }.timeInMillis
+        val event = PersonalEventEntity(
+            id = 82L,
+            title = "یادآور ماهانه قدیمی",
+            jalaliYear = 1390,
+            jalaliMonth = 10,
+            jalaliDay = 1,
+            startHour = 23,
+            startMinute = 59,
+            reminderEnabled = true,
+            reminderMinutesBefore = 15,
+            recurrence = RecurrenceType.MONTHLY.key
+        )
+
+        val trigger = ReminderScheduler.computeNextTriggerMillis(event, now)
+        val expected = java.util.Calendar.getInstance().apply {
+            clear()
+            set(2026, java.util.Calendar.DECEMBER, 22, 23, 44, 0)
+        }.timeInMillis
+        assertEquals(expected, trigger)
+    }
+    @Test
     fun persianNumerals_convertProperly() {
         assertEquals("۱۴۰۵/۰۹/۳۰", NumeralUtils.formatJalaliShort(JalaliDate(1405, 9, 30), true))
         assertEquals("1405/09/30", NumeralUtils.formatJalaliShort(JalaliDate(1405, 9, 30), false))
