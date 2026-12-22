@@ -34,13 +34,50 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
+      - name: Prepare release signing key (when repository secrets are configured)
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KEYSTORE_BASE64" && -n "$KEYSTORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/calendar-upload-key.jks"
+            {
+              echo "KEYSTORE_PATH=$RUNNER_TEMP/calendar-upload-key.jks"
+              echo "STORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "KEY_ALIAS=$KEY_ALIAS"
+              echo "KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "release_signing=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "release_signing=false" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets are not configured; building a debug APK."
+          fi
+
       - name: Run unit and startup smoke tests
         run: gradle --no-daemon :app:testDebugUnitTest
 
-      - name: Build debug APK
+      - name: Build signed release APK
+        if: steps.signing.outputs.release_signing == 'true'
+        run: gradle --no-daemon :app:assembleRelease
+
+      - name: Build debug APK (fallback)
+        if: steps.signing.outputs.release_signing != 'true'
         run: gradle --no-daemon :app:assembleDebug
 
+      - name: Upload signed release APK
+        if: steps.signing.outputs.release_signing == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PersianCalendar-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
       - name: Upload debug APK
+        if: steps.signing.outputs.release_signing != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: PersianCalendar-debug-apk
