@@ -37,6 +37,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +50,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.core.calendar.NumeralUtils
 import com.example.core.holidays.OccasionsBundle
 import com.example.data.settings.AppColorTheme
@@ -77,7 +85,19 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val useFa = settings.usePersianNumerals
-    val exactAlarmAllowed = ReminderScheduler.canScheduleExactAlarms(context)
+    var exactAlarmAllowed by remember { mutableStateOf(ReminderScheduler.canScheduleExactAlarms(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, settings.notificationsEnabled) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val wasAllowed = exactAlarmAllowed
+                exactAlarmAllowed = ReminderScheduler.canScheduleExactAlarms(context)
+                if (!wasAllowed && exactAlarmAllowed && settings.notificationsEnabled) onSetNotificationsEnabled(true)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -239,6 +259,12 @@ fun SettingsScreen(
                     testTag = "setting_show_holidays"
                 )
 
+                Text(
+                    text = "توجه: تاریخ قمری این برنامه محاسباتی است و ممکن است با تقویم رسمی ایران ۱ تا ۲ روز اختلاف داشته باشد.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
                 // Lunar offset control
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -248,7 +274,7 @@ fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("تنظیم رؤیت هلال (قمری)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         Text(
-                            text = "اختلاف روز تقویم قمری برای تطابق با اعلان رسمی",
+                            text = "اختلاف روز برای نزدیک‌کردن تاریخ محاسباتی به اعلام رسمی رؤیت هلال",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -288,6 +314,12 @@ fun SettingsScreen(
                     testTag = "setting_notifications"
                 )
 
+                Text(
+                    text = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || exactAlarmAllowed) "یادآور دقیق فعال است."
+                    else "برای زمان‌بندی دقیق، مجوز زنگ دقیق را از تنظیمات سیستم فعال کنید؛ در غیر این صورت ممکن است اعلان با تأخیر برسد.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || exactAlarmAllowed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
