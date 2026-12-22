@@ -62,6 +62,6 @@ sealed class NavDestination(
     )
 
     companion object {
-        val items = listOf(Calendar, Occasions, Notes, Converter, Settings)
+        val items by lazy { listOf(Calendar, Occasions, Notes, Converter, Settings) }
     }
 }
