@@ -57,8 +57,13 @@ object ReminderScheduler {
     ): Long? {
         if (!event.reminderEnabled) return null
 
-        val reminderDays = ((event.reminderMinutesBefore.coerceAtLeast(0).toLong() + 1_439L) / 1_440L) + 1L
-        val threshold = PersianCalendarMath.todayJalali().plusDays(-reminderDays.toInt())
+        val offsetMillis = if (event.isAllDay) 0L else event.reminderMinutesBefore.coerceAtLeast(0).toLong() * 60_000L
+        val thresholdCalendar = Calendar.getInstance().apply { timeInMillis = nowMillis + offsetMillis }
+        val threshold = PersianCalendarMath.gregorianToJalali(
+            thresholdCalendar.get(Calendar.YEAR),
+            thresholdCalendar.get(Calendar.MONTH) + 1,
+            thresholdCalendar.get(Calendar.DAY_OF_MONTH)
+        )
         var candidate = nextOccurrenceOnOrAfter(event, threshold) ?: return null
         var trigger = triggerMillisForDate(event, candidate)
         if (trigger <= nowMillis + 1_000L) {
@@ -127,7 +132,7 @@ object ReminderScheduler {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        val offsetMillis = if (event.isAllDay) 0L else event.reminderMinutesBefore * 60_000L
+        val offsetMillis = if (event.isAllDay) 0L else event.reminderMinutesBefore.coerceAtLeast(0).toLong() * 60_000L
         return cal.timeInMillis - offsetMillis
     }
 
