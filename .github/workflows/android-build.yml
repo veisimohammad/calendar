@@ -2,7 +2,7 @@ name: Build Persian Calendar APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'calendar-improvements-*']
   workflow_dispatch:
 
 permissions:
