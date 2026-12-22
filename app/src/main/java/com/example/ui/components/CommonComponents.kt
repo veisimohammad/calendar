@@ -135,7 +135,7 @@ fun TodayHeroBanner(
 
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = NumeralUtils.formatClock(clock.hour, clock.minute, clock.second, usePersianNumerals),
+                    text = NumeralUtils.formatTime(clock.hour, clock.minute, usePersianNumerals),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onPrimary,
                     fontWeight = FontWeight.Bold,
